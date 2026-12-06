@@ -1,0 +1,6 @@
+{
+  "name": "追番养肥看板 Pro",
+  "description": "极简编辑风格的追番养肥与系列原作管理看板，支持系列正篇小说/漫画库、改编跳跃区间、多级外传树与追番日历。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
