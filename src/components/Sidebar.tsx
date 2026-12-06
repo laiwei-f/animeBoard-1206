@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Bell,
   BookMarked,
   Calendar,
+  ChevronDown,
+  ChevronRight,
   Download,
   FolderOpen,
   FolderSync,
@@ -52,7 +54,7 @@ interface SidebarProps {
   onResetDemo: () => void;
   onOpenWipeModal: () => void;
   onRefreshSync: () => void;
-  onCloseSidebarMobile?: () => void;
+  onCollapseSidebar?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -75,10 +77,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onResetDemo,
   onOpenWipeModal,
   onRefreshSync,
-  onCloseSidebarMobile,
+  onCollapseSidebar,
   onToast,
 }) => {
   const invoke = getTauriInvoke();
+  const [collapsedSections, setCollapsedSections] = useState<{
+    status: boolean;
+    kind: boolean;
+    tools: boolean;
+  }>({ status: false, kind: false, tools: false });
+
+  const toggleSection = (key: 'status' | 'kind' | 'tools') => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const handleOpenStorageDir = async () => {
     if (!invoke) {
@@ -134,12 +145,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
             追番养肥看板
           </span>
         </div>
-        {onCloseSidebarMobile && (
+        {onCollapseSidebar && (
           <button
             type="button"
-            onClick={onCloseSidebarMobile}
-            className="lg:hidden p-1.5 rounded-md text-zinc-500 hover:bg-zinc-100"
-            title="收起侧边栏"
+            onClick={onCollapseSidebar}
+            className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 transition-colors"
+            title="收起左侧分类栏"
           >
             <PanelLeftClose className="w-4 h-4" />
           </button>
@@ -224,104 +235,145 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* Status Filter */}
-        <div className="border-t border-zinc-200/80 pt-4">
-          <div className="px-2 mb-2.5 text-[11px] font-medium text-zinc-400">观看与养肥状态</div>
-          <div className="flex items-center gap-1 mb-2.5 px-1">
-            {(
-              [
-                { key: 'all', label: '全部' },
-                { key: '养肥中', label: '养肥中' },
-                { key: '追更中', label: '追更中' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => onSelectFilter(tab.key)}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
-                  currentFilter === tab.key
-                    ? 'bg-zinc-900 text-white'
-                    : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+        <div className="border-t border-zinc-200/80 pt-3.5">
+          <button
+            type="button"
+            onClick={() => toggleSection('status')}
+            className="w-full flex items-center justify-between px-2 mb-2 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 transition-colors"
+          >
+            <span>观看与养肥状态</span>
+            {collapsedSections.status ? (
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+            )}
+          </button>
+          {!collapsedSections.status && (
+            <>
+              <div className="flex items-center gap-1 mb-2.5 px-1">
+                {(
+                  [
+                    { key: 'all', label: '全部' },
+                    { key: '养肥中', label: '养肥中' },
+                    { key: '追更中', label: '追更中' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => onSelectFilter(tab.key)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
+                      currentFilter === tab.key
+                        ? 'bg-zinc-900 text-white'
+                        : 'text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 px-1">
-            {statusRows.map((row) => (
-              <button
-                key={row.key}
-                type="button"
-                onClick={() => onSelectFilter(currentFilter === row.key ? 'all' : row.key)}
-                className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs transition-colors ${
-                  currentFilter === row.key
-                    ? 'bg-zinc-900/5 text-zinc-900 font-semibold'
-                    : 'text-zinc-600 hover:bg-zinc-100'
-                }`}
-              >
-                <span className="flex items-center gap-1.5 truncate">
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${row.dot}`} />
-                  <span className="truncate">{row.label}</span>
-                </span>
-                <span className="font-mono-num text-[11px] text-zinc-400">{row.count}</span>
-              </button>
-            ))}
-          </div>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1 px-1">
+                {statusRows.map((row) => (
+                  <button
+                    key={row.key}
+                    type="button"
+                    onClick={() => onSelectFilter(currentFilter === row.key ? 'all' : row.key)}
+                    className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs transition-colors ${
+                      currentFilter === row.key
+                        ? 'bg-zinc-900/5 text-zinc-900 font-semibold'
+                        : 'text-zinc-600 hover:bg-zinc-100'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${row.dot}`} />
+                      <span className="truncate">{row.label}</span>
+                    </span>
+                    <span className="font-mono-num text-[11px] text-zinc-400">{row.count}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Kind Filter */}
-        <div className="border-t border-zinc-200/80 pt-4">
-          <div className="px-2 mb-2 text-[11px] font-medium text-zinc-400">作品定位与载体</div>
-          <div className="grid grid-cols-2 gap-x-2 gap-y-1 px-1">
-            {(
-              [
-                { key: 'main', label: '正传', count: stats.main },
-                { key: 'spinoff', label: '一级外传', count: stats.spinoff },
-                { key: 'sub_spinoff', label: '外传的外传', count: stats.subSpinoff },
-                { key: 'movie', label: '剧场版', count: stats.movie },
-                { key: 'media_only', label: '未动画化', count: stats.mediaOnly },
-              ] as const
-            ).map((row) => (
-              <button
-                key={row.key}
-                type="button"
-                onClick={() => onSelectEntryKind(entryKindFilter === row.key ? 'all' : row.key)}
-                className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs transition-colors ${
-                  entryKindFilter === row.key
-                    ? 'bg-zinc-900 text-white font-medium'
-                    : 'text-zinc-600 hover:bg-zinc-100'
-                }`}
-              >
-                <span className="truncate">{row.label}</span>
-                <span
-                  className={`font-mono-num text-[11px] ${
-                    entryKindFilter === row.key ? 'text-zinc-300' : 'text-zinc-400'
+        <div className="border-t border-zinc-200/80 pt-3.5">
+          <button
+            type="button"
+            onClick={() => toggleSection('kind')}
+            className="w-full flex items-center justify-between px-2 mb-2 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 transition-colors"
+          >
+            <span>作品定位与载体</span>
+            {collapsedSections.kind ? (
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+            )}
+          </button>
+          {!collapsedSections.kind && (
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1 px-1">
+              {(
+                [
+                  { key: 'main', label: '正传', count: stats.main },
+                  { key: 'spinoff', label: '一级外传', count: stats.spinoff },
+                  { key: 'sub_spinoff', label: '外传的外传', count: stats.subSpinoff },
+                  { key: 'movie', label: '剧场版', count: stats.movie },
+                  { key: 'media_only', label: '未动画化', count: stats.mediaOnly },
+                ] as const
+              ).map((row) => (
+                <button
+                  key={row.key}
+                  type="button"
+                  onClick={() => onSelectEntryKind(entryKindFilter === row.key ? 'all' : row.key)}
+                  className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs transition-colors ${
+                    entryKindFilter === row.key
+                      ? 'bg-zinc-900 text-white font-medium'
+                      : 'text-zinc-600 hover:bg-zinc-100'
                   }`}
                 >
-                  {row.count}
+                  <span className="truncate">{row.label}</span>
+                  <span
+                    className={`font-mono-num text-[11px] ${
+                      entryKindFilter === row.key ? 'text-zinc-300' : 'text-zinc-400'
+                    }`}
+                  >
+                    {row.count}
+                  </span>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={onToggleSeriesOnly}
+                className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs transition-colors ${
+                  seriesOnly ? 'bg-zinc-900 text-white font-medium' : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <span className="truncate">多部同系列</span>
+                <span className={`font-mono-num text-[11px] ${seriesOnly ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                  {stats.seriesCount}
                 </span>
               </button>
-            ))}
-            <button
-              type="button"
-              onClick={onToggleSeriesOnly}
-              className={`flex items-center justify-between px-2 py-1.5 rounded-md text-xs transition-colors ${
-                seriesOnly ? 'bg-zinc-900 text-white font-medium' : 'text-zinc-600 hover:bg-zinc-100'
-              }`}
-            >
-              <span className="truncate">多部同系列</span>
-              <span className={`font-mono-num text-[11px] ${seriesOnly ? 'text-zinc-300' : 'text-zinc-400'}`}>
-                {stats.seriesCount}
-              </span>
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Bottom Utility Tools with subtle colored icons */}
-        <div className="border-t border-zinc-200/80 pt-4">
-          <div className="px-2 mb-2 text-[11px] font-medium text-zinc-400">书库与系统工具</div>
+        <div className="border-t border-zinc-200/80 pt-3.5">
+          <button
+            type="button"
+            onClick={() => toggleSection('tools')}
+            className="w-full flex items-center justify-between px-2 mb-2 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 transition-colors"
+          >
+            <span>书库与系统工具</span>
+            {collapsedSections.tools ? (
+              <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
+            )}
+          </button>
+          {!collapsedSections.tools && (
+          <div>
           <div className="grid grid-cols-2 gap-1 px-1">
             <button
               type="button"
@@ -405,6 +457,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Trash2 className="w-3.5 h-3.5 text-rose-500" />
             <span>一键清空所有数据</span>
           </button>
+          </div>
+          )}
         </div>
       </div>
     </aside>

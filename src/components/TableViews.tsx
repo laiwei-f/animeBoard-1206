@@ -1,16 +1,25 @@
 import React, { useState } from 'react';
-import { BookMarked, ChevronDown, ChevronRight, GitBranch, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  BookMarked,
+  ChevronDown,
+  ChevronRight,
+  CornerDownRight,
+  Film,
+  GitBranch,
+  Layers,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import type { EnrichedAnime, OpenerConfig, SeriesSource, SortMode, ViewMode } from '../types';
-import { weekdayOfDateStr } from '../utils/date';
 import {
   buildTreeOrderedSeriesItems,
   compareItemsInGroup,
   entryKindLabel,
   hasAnyEpisodeInfo,
   mediaFormatLabel,
-  SPINOFF_RELATION_LABELS,
 } from '../utils/metrics';
-import { getSeriesSwatch } from '../utils/series';
+import { getSeriesSwatch, parseSeriesLevels } from '../utils/series';
 import { ReadLinks } from './ReadLinks';
 
 interface TableViewsProps {
@@ -34,7 +43,6 @@ interface TableViewsProps {
   onCatchUpPart: (id: string, partIdx: number) => void;
   onPlusTrackType: (id: string, trackType: string) => void;
   onFinishTrackType: (id: string, trackType: string) => void;
-  onToggleExtra: (id: string, exIdx: number) => void;
   onPlusLit: (id: string, litKey: 'primary' | 'manga') => void;
   onFinishLit: (id: string, litKey: 'primary' | 'manga') => void;
   onOpenSeriesSourceModal: (seriesName: string) => void;
@@ -42,6 +50,73 @@ interface TableViewsProps {
 }
 
 const PAGE_SIZE = 40;
+
+interface HierarchyVisual {
+  level: 0 | 1 | 2;
+  kindLabel: string;
+  kindTextClass: string;
+  rowBgClass: string;
+  iconBoxClass: string;
+  titleClass: string;
+  Icon: typeof Layers;
+}
+
+function getHierarchyVisual(item: EnrichedAnime, treeIndentDepth?: number): HierarchyVisual {
+  const effectiveDepth =
+    typeof treeIndentDepth === 'number'
+      ? Math.min(2, Math.max(0, treeIndentDepth))
+      : item.entryKind === 'sub_spinoff'
+      ? 2
+      : item.entryKind === 'spinoff' || item.entryKind === 'movie'
+      ? 1
+      : 0;
+
+  if (item.entryKind === 'movie') {
+    return {
+      level: effectiveDepth === 2 ? 2 : 1,
+      kindLabel: entryKindLabel('movie'),
+      kindTextClass: 'text-sky-700 font-semibold',
+      rowBgClass: 'bg-sky-50/20 hover:bg-sky-50/45',
+      iconBoxClass: 'w-5 h-5 rounded-md bg-sky-100/80 border border-sky-200/80 text-sky-600',
+      titleClass: 'text-[13.5px] font-semibold text-zinc-800',
+      Icon: Film,
+    };
+  }
+
+  if (item.entryKind === 'sub_spinoff' || effectiveDepth >= 2) {
+    return {
+      level: 2,
+      kindLabel: entryKindLabel(item.entryKind),
+      kindTextClass: 'text-amber-700 font-semibold',
+      rowBgClass: 'bg-amber-50/25 hover:bg-amber-50/50',
+      iconBoxClass: 'w-5 h-5 rounded-md bg-amber-100/85 border border-amber-200/85 text-amber-700',
+      titleClass: 'text-[13px] font-medium text-zinc-700',
+      Icon: CornerDownRight,
+    };
+  }
+
+  if (item.entryKind === 'spinoff' || effectiveDepth === 1) {
+    return {
+      level: 1,
+      kindLabel: entryKindLabel(item.entryKind),
+      kindTextClass: 'text-violet-700 font-semibold',
+      rowBgClass: 'bg-violet-50/20 hover:bg-violet-50/45',
+      iconBoxClass: 'w-5 h-5 rounded-md bg-violet-100/80 border border-violet-200/80 text-violet-600',
+      titleClass: 'text-[13.5px] font-semibold text-zinc-800',
+      Icon: GitBranch,
+    };
+  }
+
+  return {
+    level: 0,
+    kindLabel: entryKindLabel('main'),
+    kindTextClass: 'text-indigo-700 font-semibold',
+    rowBgClass: 'bg-white hover:bg-indigo-50/25',
+    iconBoxClass: 'w-6 h-6 rounded-md bg-indigo-50 border border-indigo-200/80 text-indigo-600',
+    titleClass: 'text-[14px] font-bold text-zinc-950',
+    Icon: Layers,
+  };
+}
 
 export const TableViews: React.FC<TableViewsProps> = ({
   viewMode,
@@ -64,7 +139,6 @@ export const TableViews: React.FC<TableViewsProps> = ({
   onCatchUpPart,
   onPlusTrackType,
   onFinishTrackType,
-  onToggleExtra,
   onPlusLit,
   onFinishLit,
   onOpenSeriesSourceModal,
@@ -169,6 +243,14 @@ export const TableViews: React.FC<TableViewsProps> = ({
   const renderRow = (item: EnrichedAnime, hideSeriesTag: boolean, indentDepth = 0, watchGuideNo?: number) => {
     const isSelected = item.id === selectedId;
     const swatch = getSeriesSwatch(item.seriesName);
+    const vis = getHierarchyVisual(item, hideSeriesTag ? indentDepth : undefined);
+    const IconComp = vis.Icon;
+    const mediaLabel = item.isMediaOnly ? mediaFormatLabel(item.mediaFormat) : '动画';
+    const directParent =
+      item.lineageChain && item.lineageChain.length > 0
+        ? item.lineageChain[item.lineageChain.length - 1]
+        : null;
+    const seriesLevels = item.seriesName ? parseSeriesLevels(item.seriesName) : null;
 
     return (
       <tr
@@ -177,195 +259,125 @@ export const TableViews: React.FC<TableViewsProps> = ({
         onClick={() => onSelect(item.id)}
         className={`border-b border-zinc-200/70 last:border-b-0 transition-colors cursor-pointer ${
           isSelected
-            ? 'bg-zinc-100/90'
+            ? 'bg-gradient-to-r from-indigo-100/75 via-sky-50/85 to-teal-50/45 shadow-[inset_0_1px_0_rgba(99,102,241,0.22),inset_0_-1px_0_rgba(99,102,241,0.22)]'
             : item.isUpdatingToday
             ? 'bg-rose-50/30 hover:bg-rose-50/50'
-            : 'bg-white hover:bg-zinc-50/80'
+            : vis.rowBgClass
         }`}
       >
-        {/* Column 1: Clean Title, Series Lineage, Schedule Segments & Quick Links (no cluttered adaptation boxes) */}
-        <td
-          className="py-3.5 px-4 align-top"
-          style={{ paddingLeft: hideSeriesTag && indentDepth > 0 ? `${16 + indentDepth * 22}px` : undefined }}
-        >
-          <div className="flex items-start gap-2">
-            {hideSeriesTag && indentDepth > 0 && (
-              <span className="text-zinc-400 font-mono text-xs mt-0.5 shrink-0">↳</span>
+        {/* Column 1: ONLY 番剧名称、类型、观看网址 + clear series hierarchy distinction */}
+        <td className="py-3.5 px-4 align-top">
+          <div className="flex items-start gap-2.5 min-w-0">
+            {/* Tree indentation & branch connectors for same-series levels */}
+            {hideSeriesTag && vis.level > 0 && (
+              <div className="flex items-start shrink-0 pt-1" aria-hidden="true">
+                {vis.level >= 2 && (
+                  <div className="w-5 h-6 flex justify-center">
+                    <div className="w-px h-full bg-violet-200/90" />
+                  </div>
+                )}
+                <div className="w-4 flex items-center justify-end">
+                  <div
+                    className={`w-3.5 h-3.5 border-l border-b rounded-bl-[4px] ${
+                      vis.level >= 2 ? 'border-amber-400' : 'border-violet-300'
+                    }`}
+                  />
+                </div>
+              </div>
             )}
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-center flex-wrap gap-1.5">
+
+            {/* Year view slight visual indent for derived levels */}
+            {!hideSeriesTag && vis.level > 0 && (
+              <span
+                className={`shrink-0 text-xs font-mono mt-0.5 ${
+                  vis.level >= 2 ? 'pl-4 text-amber-500' : 'pl-1.5 text-violet-400'
+                }`}
+                aria-hidden="true"
+              >
+                ↳
+              </span>
+            )}
+
+            {/* Hierarchy level icon box */}
+            <span className={`flex items-center justify-center shrink-0 mt-0.5 ${vis.iconBoxClass}`}>
+              <IconComp className={vis.level === 0 ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+            </span>
+
+            <div className="min-w-0 flex-1 space-y-1.5">
+              {/* 1. 番剧名称 */}
+              <div className="flex items-center flex-wrap gap-1.5 min-w-0">
                 {watchGuideNo && (
-                  <span className="text-[11px] font-mono-num text-zinc-400">
+                  <span className="text-[11px] font-mono-num text-zinc-400 shrink-0">
                     {String(watchGuideNo).padStart(2, '0')}
                   </span>
                 )}
-                <span className="font-semibold text-[14px] text-zinc-900">{item.title}</span>
-                {item.isUpdatingToday && (
-                  <span className="text-[11px] font-medium text-rose-600">
-                    · 今日更 {item.todayUpdateLabel} ({item.todayUpdateTime})
-                  </span>
-                )}
+                <span className={vis.titleClass}>{item.title}</span>
               </div>
 
-              {/* Clean unboxed typographic metadata */}
+              {/* 2. 类型 (with series hierarchy clarity) */}
               <div className="flex items-center flex-wrap gap-1.5 text-xs text-zinc-500">
-                {!hideSeriesTag && item.seriesName && (
+                <span className={vis.kindTextClass}>{vis.kindLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>{mediaLabel}</span>
+                {!hideSeriesTag && seriesLevels && (
                   <>
+                    <span aria-hidden="true">·</span>
                     <button
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         onFilterBySeries(item.seriesName);
                       }}
-                      className="inline-flex items-center gap-1.5 text-zinc-700 hover:text-zinc-950 font-medium"
+                      className="inline-flex items-center gap-1 text-zinc-600 hover:text-zinc-950 font-medium"
                     >
-                      <span className="w-2 h-2 rounded-[2px] shrink-0" style={{ backgroundColor: swatch }} />
-                      <span>{item.seriesName}</span>
-                      {item.storyOrder !== null && <span className="font-mono-num text-zinc-400">#{item.storyOrder}</span>}
+                      <span className="w-1.5 h-1.5 rounded-[2px] shrink-0" style={{ backgroundColor: swatch }} />
+                      {seriesLevels.hasChild ? (
+                        <span>
+                          {seriesLevels.parent} / <span className="text-zinc-800">{seriesLevels.child}</span>
+                        </span>
+                      ) : (
+                        <span>{seriesLevels.full}</span>
+                      )}
                     </button>
-                    <span aria-hidden="true">·</span>
                   </>
                 )}
-                <span>{entryKindLabel(item.entryKind)}</span>
-                {item.isMediaOnly && (
+                {directParent && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span>{mediaFormatLabel(item.mediaFormat)}（未动画化）</span>
-                  </>
-                )}
-                {item.seriesPartLabel && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-zinc-600">{item.seriesPartLabel}</span>
-                  </>
-                )}
-                {!item.isMediaOnly && item.startEp > 1 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-num">第{item.startEp}~{item.endEpNo}集</span>
-                  </>
-                )}
-              </div>
-
-              {/* Parent Lineage Chain */}
-              {item.lineageChain && item.lineageChain.length > 0 && (
-                <div className="text-[11px] text-zinc-500 flex items-center flex-wrap gap-1">
-                  <span className="text-zinc-400">衍生路径：</span>
-                  {item.lineageChain.map((p, idx) => (
-                    <React.Fragment key={p.id}>
-                      {idx > 0 && <span>→</span>}
+                    <span className="text-[11px] text-zinc-400 truncate">
+                      衍生自《
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onSelect(p.id);
+                          onSelect(directParent.id);
                         }}
-                        className="text-zinc-700 hover:text-zinc-950 underline decoration-zinc-300 underline-offset-2"
+                        className="text-zinc-600 hover:text-zinc-950 underline decoration-zinc-300 underline-offset-2"
                       >
-                        {p.title}
+                        {directParent.title}
                       </button>
-                    </React.Fragment>
-                  ))}
-                  <span>→ 本作</span>
-                </div>
-              )}
-
-              {/* Concise Timeline Note */}
-              {(item.entryKind !== 'main' || item.storyTimelineDesc || item.spinoffAnchorNote) && (
-                <div className="text-[11px] text-zinc-500 line-clamp-1">
-                  {[
-                    item.entryKind !== 'main' ? SPINOFF_RELATION_LABELS[item.spinoffRelationType] || '外传支线' : '',
-                    item.storyTimelineDesc,
-                    item.spinoffAnchorNote,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              )}
-
-              {/* Season Parts Timeline (clean unboxed typographic strip) */}
-              {!item.isMediaOnly &&
-                ((item.seasonParts && item.seasonParts.length > 0) ||
-                  (item.pendingSeasonParts && item.pendingSeasonParts.length > 0)) && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-zinc-500">
-                    {[
-                      {
-                        label: '首段',
-                        epRange: `第${item.startEp}集起`,
-                        date: item.actualStartStr,
-                        wd: item.actualStartWeekday || '',
-                        time: item.effectivePremiereTime || '',
-                      },
-                      ...(item.seasonParts || []).map((p, i) => ({
-                        label: p.label || `第${i + 2}段`,
-                        epRange: `第${p.fromEp}集起`,
-                        date: p.startDate,
-                        wd: weekdayOfDateStr(p.startDate),
-                        time: p.airTime,
-                      })),
-                      ...(item.pendingSeasonParts || []).map((p) => ({
-                        label: p.label || '待定分段',
-                        epRange: '集数未定',
-                        date: p.startDate || '日期待定',
-                        wd: weekdayOfDateStr(p.startDate),
-                        time: p.airTime,
-                      })),
-                    ].map((seg, i) => (
-                      <span key={i} className="inline-flex items-center gap-1">
-                        <span className="font-medium text-zinc-700">{seg.label}</span>
-                        <span className="font-mono-num text-zinc-400">
-                          {seg.epRange} · {seg.date} {seg.wd} {seg.time}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
+                      》
+                    </span>
+                  </>
                 )}
+              </div>
 
-              {/* Links & Extra Ep Controls Row */}
-              {(item.resolvedLinks.length > 0 || (!item.isMediaOnly && item.extraEpisodes.length > 0)) && (
-                <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-                  {item.resolvedLinks.length > 0 && (
-                    <ReadLinks
-                      links={item.resolvedLinks}
-                      fallbackLabel="链接"
-                      localOpenMode={localOpenMode}
-                      openerCfg={openerCfg}
-                      onToast={onToast}
-                      maxVisible={2}
-                    />
-                  )}
-                  {!item.isMediaOnly &&
-                    item.extraEpisodes.map((ex) => (
-                      <span
-                        key={ex.idx}
-                        className="inline-flex items-center gap-1 text-[11px] text-teal-800 bg-teal-50/70 border border-teal-200/70 rounded px-1.5 py-0.5 font-mono-num"
-                      >
-                        <span>
-                          {ex.epNo} ({ex.watched}/{ex.airedCount}/{ex.count})
-                        </span>
-                        {ex.airedCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleExtra(item.id, ex.idx);
-                            }}
-                            className="text-[10px] px-1 rounded bg-white border border-teal-200 hover:bg-teal-700 hover:text-white transition-colors"
-                          >
-                            {ex.watched >= ex.count ? '重置' : '+1'}
-                          </button>
-                        )}
-                      </span>
-                    ))}
-                </div>
-              )}
-
-              {/* Concise Notes */}
-              {item.displayNotes.length > 0 && (
-                <div className="text-[11px] text-zinc-400 line-clamp-1 pt-0.5">
-                  {item.displayNotes.join(' · ')}
-                </div>
-              )}
+              {/* 3. 观看网址 */}
+              <div>
+                {item.resolvedLinks.length > 0 ? (
+                  <ReadLinks
+                    links={item.resolvedLinks}
+                    fallbackLabel="观看"
+                    localOpenMode={localOpenMode}
+                    openerCfg={openerCfg}
+                    onToast={onToast}
+                    maxVisible={2}
+                    onLinkSelect={() => onSelect(item.id)}
+                  />
+                ) : (
+                  <span className="text-[11px] text-zinc-300">暂无观看网址</span>
+                )}
+              </div>
             </div>
           </div>
         </td>
@@ -604,7 +616,7 @@ export const TableViews: React.FC<TableViewsProps> = ({
       <table className="w-full border-collapse text-left min-w-[960px]">
         <thead>
           <tr className="border-b border-zinc-200 bg-zinc-50/70 text-[11px] font-medium text-zinc-500">
-            <th className="py-2.5 px-4">作品 / 系列层级 / 分段排期</th>
+            <th className="py-2.5 px-4">番剧名称 / 类型 / 观看网址</th>
             <th className="py-2.5 px-3 w-28">状态</th>
             <th className="py-2.5 px-3 w-64">
               阅读与观看进度 <span className="font-mono-num text-zinc-400 font-normal">({nowFormatted})</span>
@@ -653,13 +665,24 @@ export const TableViews: React.FC<TableViewsProps> = ({
           const shown = treeItems.slice(0, lim);
           const rest = treeItems.length - shown.length;
           const swatch = getSeriesSwatch(sName);
+          const seriesLevels = parseSeriesLevels(sName);
 
           return (
             <section key={sName} className="bg-white border border-zinc-200 rounded-xl overflow-hidden">
               <div className="px-4 py-3 bg-zinc-50/70 border-b border-zinc-200 flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2.5">
                   <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ backgroundColor: swatch }} />
-                  <h3 className="font-semibold text-sm text-zinc-900">{sName}</h3>
+                  <h3 className="font-semibold text-sm text-zinc-900 inline-flex items-center gap-1">
+                    {seriesLevels.hasChild ? (
+                      <>
+                        <span className="text-zinc-500 font-medium">{seriesLevels.parent}</span>
+                        <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+                        <span>{seriesLevels.child}</span>
+                      </>
+                    ) : (
+                      <span>{sName}</span>
+                    )}
+                  </h3>
                   <span className="text-xs text-zinc-500">
                     正传 {treeItems.filter((x) => x.entryKind === 'main').length} · 外传{' '}
                     {treeItems.filter((x) => x.entryKind === 'spinoff' || x.entryKind === 'sub_spinoff').length}
@@ -698,12 +721,12 @@ export const TableViews: React.FC<TableViewsProps> = ({
                     shown.map((it) => (
                       <React.Fragment key={it.id}>
                         {it.isRootHead && (
-                          <tr className="bg-zinc-50/90 border-b border-zinc-200">
-                            <td colSpan={7} className="px-4 py-1.5 text-xs font-medium text-zinc-600">
+                          <tr className="bg-indigo-50/40 border-b border-indigo-100/90">
+                            <td colSpan={7} className="px-4 py-1.5 text-xs font-medium text-indigo-900/80">
                               <span className="inline-flex items-center gap-1.5">
-                                <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                                <Layers className="w-3.5 h-3.5 text-indigo-600" />
                                 {it.partNo && it.partNo > 0
-                                  ? `第 ${it.partNo} 部正传 · ${it.title}${it.seriesPartLabel ? ` (${it.seriesPartLabel})` : ''}`
+                                  ? `第 ${it.partNo} 部主线分支 · ${it.title}${it.seriesPartLabel ? ` (${it.seriesPartLabel})` : ''}`
                                   : '未指定母作的外传 / 剧场版'}
                               </span>
                             </td>

@@ -19,6 +19,12 @@ interface ReadLinksProps {
   onToast: (msg: string) => void;
   compactIconsOnly?: boolean;
   maxVisible?: number;
+  showUrlText?: boolean;
+  onLinkSelect?: () => void;
+}
+
+function formatUrlPreview(rawUrl: string): string {
+  return rawUrl.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
 }
 
 export const ReadLinks: React.FC<ReadLinksProps> = ({
@@ -29,6 +35,8 @@ export const ReadLinks: React.FC<ReadLinksProps> = ({
   onToast,
   compactIconsOnly = false,
   maxVisible,
+  showUrlText = false,
+  onLinkSelect,
 }) => {
   const [menuIdx, setMenuIdx] = useState<number | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -64,7 +72,10 @@ export const ReadLinks: React.FC<ReadLinksProps> = ({
             <span key={`${l.url}-${i}`} className="relative inline-flex items-center">
               <button
                 type="button"
-                onClick={() => openExternalOrLocalLink(l.url, localOpenMode, openerCfg, onToast)}
+                onClick={() => {
+                  onLinkSelect?.();
+                  openExternalOrLocalLink(l.url, localOpenMode, openerCfg, onToast);
+                }}
                 title={`${l.url}（${tip}）`}
                 className={`inline-flex items-center gap-1 text-xs font-medium text-amber-900 bg-amber-50/80 hover:bg-amber-100 border border-amber-200/80 transition-colors ${
                   compactIconsOnly ? 'p-1 rounded' : 'px-2 py-0.5 rounded-l'
@@ -159,6 +170,7 @@ export const ReadLinks: React.FC<ReadLinksProps> = ({
         }
 
         const href = safeHref(l.url);
+        const urlPreview = formatUrlPreview(l.url);
         return (
           <a
             key={`${l.url}-${i}`}
@@ -167,15 +179,25 @@ export const ReadLinks: React.FC<ReadLinksProps> = ({
             rel="noopener noreferrer"
             onClick={(e) => {
               e.preventDefault();
+              onLinkSelect?.();
               openExternalOrLocalLink(l.url, localOpenMode, openerCfg, onToast);
             }}
             title={l.url}
-            className={`inline-flex items-center gap-1 text-xs font-medium text-zinc-700 hover:text-zinc-950 bg-zinc-100/80 hover:bg-zinc-200/70 border border-zinc-200/80 transition-colors ${
+            className={`inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 hover:text-zinc-950 bg-zinc-100/80 hover:bg-sky-50 border border-zinc-200/80 hover:border-sky-200 transition-colors ${
               compactIconsOnly ? 'p-1 rounded' : 'px-2 py-0.5 rounded'
             }`}
           >
             <Globe className="w-3 h-3 shrink-0 text-sky-600" />
-            {!compactIconsOnly && <span className="max-w-[110px] truncate">{label}</span>}
+            {!compactIconsOnly && (
+              <>
+                <span className="max-w-[90px] truncate shrink-0">{label}</span>
+                {showUrlText && urlPreview && (
+                  <span className="font-mono text-[11px] font-normal text-sky-700/85 truncate max-w-[180px] underline decoration-sky-300/70 underline-offset-2">
+                    {urlPreview}
+                  </span>
+                )}
+              </>
+            )}
           </a>
         );
       })}

@@ -13,25 +13,167 @@ export const SOURCE_TYPES: Array<{ value: SourceType; label: string; unit: strin
 
 export const SOURCE_UNITS = ['卷', '话', '章', '部', '作', '集', '季'];
 
-export const SERIES_SWATCHES = [
-  '#18181b',
-  '#b91c1c',
-  '#0f766e',
-  '#1d4ed8',
-  '#a16207',
-  '#4338ca',
-  '#047857',
-  '#9f1239',
-  '#374151',
-  '#6d28d9',
+export interface SeriesTheme {
+  accent: string;
+  sectionBg: string;
+  sectionBorder: string;
+  headerBg: string;
+  cardBg: string;
+  cardBorder: string;
+  badgeBg: string;
+  badgeText: string;
+  barBg: string;
+}
+
+export const SERIES_THEMES: SeriesTheme[] = [
+  {
+    accent: '#4f46e5',
+    sectionBg: 'linear-gradient(135deg, rgba(238, 242, 255, 0.78) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(129, 140, 248, 0.52)',
+    headerBg: 'rgba(224, 231, 255, 0.56)',
+    cardBg: 'rgba(255, 255, 255, 0.72)',
+    cardBorder: 'rgba(165, 180, 252, 0.58)',
+    badgeBg: 'rgba(224, 231, 255, 0.85)',
+    badgeText: '#3730a3',
+    barBg: '#4f46e5',
+  },
+  {
+    accent: '#e11d48',
+    sectionBg: 'linear-gradient(135deg, rgba(255, 241, 242, 0.8) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(251, 113, 133, 0.5)',
+    headerBg: 'rgba(255, 228, 230, 0.58)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(253, 164, 175, 0.6)',
+    badgeBg: 'rgba(255, 228, 230, 0.85)',
+    badgeText: '#9f1239',
+    barBg: '#e11d48',
+  },
+  {
+    accent: '#0d9488',
+    sectionBg: 'linear-gradient(135deg, rgba(240, 253, 250, 0.82) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(45, 212, 191, 0.52)',
+    headerBg: 'rgba(204, 251, 241, 0.56)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(153, 246, 228, 0.7)',
+    badgeBg: 'rgba(204, 251, 241, 0.85)',
+    badgeText: '#115e59',
+    barBg: '#0d9488',
+  },
+  {
+    accent: '#d97706',
+    sectionBg: 'linear-gradient(135deg, rgba(255, 251, 235, 0.82) 0%, rgba(255, 255, 255, 0.64) 100%)',
+    sectionBorder: 'rgba(251, 191, 36, 0.55)',
+    headerBg: 'rgba(254, 243, 199, 0.58)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(253, 230, 138, 0.72)',
+    badgeBg: 'rgba(254, 243, 199, 0.88)',
+    badgeText: '#92400e',
+    barBg: '#d97706',
+  },
+  {
+    accent: '#7c3aed',
+    sectionBg: 'linear-gradient(135deg, rgba(245, 243, 255, 0.8) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(167, 139, 250, 0.52)',
+    headerBg: 'rgba(237, 233, 254, 0.58)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(196, 181, 253, 0.62)',
+    badgeBg: 'rgba(237, 233, 254, 0.85)',
+    badgeText: '#5b21b6',
+    barBg: '#7c3aed',
+  },
+  {
+    accent: '#0284c7',
+    sectionBg: 'linear-gradient(135deg, rgba(240, 249, 255, 0.82) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(56, 189, 248, 0.52)',
+    headerBg: 'rgba(224, 242, 254, 0.58)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(186, 230, 253, 0.72)',
+    badgeBg: 'rgba(224, 242, 254, 0.86)',
+    badgeText: '#075985',
+    barBg: '#0284c7',
+  },
+  {
+    accent: '#059669',
+    sectionBg: 'linear-gradient(135deg, rgba(236, 253, 245, 0.8) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(52, 211, 153, 0.52)',
+    headerBg: 'rgba(209, 250, 229, 0.56)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(167, 243, 208, 0.68)',
+    badgeBg: 'rgba(209, 250, 229, 0.85)',
+    badgeText: '#065f46',
+    barBg: '#059669',
+  },
+  {
+    accent: '#c026d3',
+    sectionBg: 'linear-gradient(135deg, rgba(253, 244, 255, 0.8) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(232, 121, 249, 0.5)',
+    headerBg: 'rgba(250, 232, 255, 0.56)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(245, 208, 254, 0.68)',
+    badgeBg: 'rgba(250, 232, 255, 0.85)',
+    badgeText: '#86198f',
+    barBg: '#c026d3',
+  },
+  {
+    accent: '#ea580c',
+    sectionBg: 'linear-gradient(135deg, rgba(255, 247, 237, 0.8) 0%, rgba(255, 255, 255, 0.62) 100%)',
+    sectionBorder: 'rgba(251, 146, 60, 0.52)',
+    headerBg: 'rgba(255, 237, 213, 0.58)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(254, 215, 170, 0.68)',
+    badgeBg: 'rgba(255, 237, 213, 0.86)',
+    badgeText: '#9a3412',
+    barBg: '#ea580c',
+  },
+  {
+    accent: '#475569',
+    sectionBg: 'linear-gradient(135deg, rgba(241, 245, 249, 0.82) 0%, rgba(255, 255, 255, 0.64) 100%)',
+    sectionBorder: 'rgba(148, 163, 184, 0.58)',
+    headerBg: 'rgba(226, 232, 240, 0.58)',
+    cardBg: 'rgba(255, 255, 255, 0.74)',
+    cardBorder: 'rgba(203, 213, 225, 0.72)',
+    badgeBg: 'rgba(226, 232, 240, 0.86)',
+    badgeText: '#334155',
+    barBg: '#475569',
+  },
 ];
+
+export const SERIES_SWATCHES = SERIES_THEMES.map((t) => t.accent);
+
+function hashSeriesName(name: string): number {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return hash;
+}
 
 export function getSeriesSwatch(name?: string): string {
   const n = (name || '').trim();
   if (!n) return '#71717a';
-  let hash = 0;
-  for (const ch of n) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return SERIES_SWATCHES[hash % SERIES_SWATCHES.length];
+  return SERIES_THEMES[hashSeriesName(n) % SERIES_THEMES.length].accent;
+}
+
+export function getSeriesTheme(name?: string): SeriesTheme {
+  const n = (name || '').trim();
+  if (!n) return SERIES_THEMES[SERIES_THEMES.length - 1];
+  return SERIES_THEMES[hashSeriesName(n) % SERIES_THEMES.length];
+}
+
+export function assignSeriesThemes(seriesNames: string[]): Map<string, SeriesTheme> {
+  const map = new Map<string, SeriesTheme>();
+  const used = new Set<number>();
+  seriesNames.forEach((raw) => {
+    const name = raw.trim() || '未指定系列';
+    if (map.has(name)) return;
+    let idx = hashSeriesName(name) % SERIES_THEMES.length;
+    if (used.size < SERIES_THEMES.length) {
+      while (used.has(idx)) {
+        idx = (idx + 1) % SERIES_THEMES.length;
+      }
+      used.add(idx);
+    }
+    map.set(name, SERIES_THEMES[idx]);
+  });
+  return map;
 }
 
 export function parseSeriesLevels(seriesName?: string): {

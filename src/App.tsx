@@ -5,8 +5,14 @@ import {
   FolderTree,
   LayoutGrid,
   Menu,
+  MoveHorizontal,
+  MoveVertical,
+  PanelLeftOpen,
+  PanelRightOpen,
   Plus,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -26,6 +32,7 @@ import type {
   EnrichedAnime,
   EntryKindFilter,
   EpisodeInfo,
+  ExtraEpisodeDetail,
   FilterStatus,
   OpenerConfig,
   SeriesSource,
@@ -69,6 +76,11 @@ import {
 } from './utils/storage';
 
 const NOTIF_STORAGE_KEY = 'anime_tracker_notif_enabled_v1';
+const LEFT_PANEL_STORAGE_KEY = 'anime_tracker_left_panel_open_v1';
+const RIGHT_PANEL_STORAGE_KEY = 'anime_tracker_right_panel_open_v1';
+const CARD_SIZE_STORAGE_KEY = 'anime_tracker_card_size_v1';
+const DEFAULT_CARD_WIDTH = 270;
+const DEFAULT_CARD_HEIGHT = 310;
 
 interface ImportCandidate {
   animeList: AnimeItem[];
@@ -93,12 +105,88 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [verticalShowcase, setVerticalShowcase] = useState(true);
   const [cardScale, setCardScale] = useState(32);
+  const [cardWidth, setCardWidth] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(CARD_SIZE_STORAGE_KEY);
+      if (!raw) return DEFAULT_CARD_WIDTH;
+      const parsed = JSON.parse(raw) as { width?: number };
+      const w = Number(parsed?.width);
+      return Number.isFinite(w) ? Math.max(180, Math.min(640, Math.round(w))) : DEFAULT_CARD_WIDTH;
+    } catch {
+      return DEFAULT_CARD_WIDTH;
+    }
+  });
+  const [cardHeight, setCardHeight] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(CARD_SIZE_STORAGE_KEY);
+      if (!raw) return DEFAULT_CARD_HEIGHT;
+      const parsed = JSON.parse(raw) as { height?: number };
+      const h = Number(parsed?.height);
+      return Number.isFinite(h) ? Math.max(200, Math.min(640, Math.round(h))) : DEFAULT_CARD_HEIGHT;
+    } catch {
+      return DEFAULT_CARD_HEIGHT;
+    }
+  });
+  const [cardSizeMenuOpen, setCardSizeMenuOpen] = useState(false);
+  const cardSizeMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Selection & Inspector states
   const [selectedId, setSelectedId] = useState<string>(initialStore.animeList[0]?.id || '');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('overview');
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(LEFT_PANEL_STORAGE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [rightInspectorOpen, setRightInspectorOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(RIGHT_PANEL_STORAGE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LEFT_PANEL_STORAGE_KEY, leftSidebarOpen ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [leftSidebarOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RIGHT_PANEL_STORAGE_KEY, rightInspectorOpen ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, [rightInspectorOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        CARD_SIZE_STORAGE_KEY,
+        JSON.stringify({ width: cardWidth, height: cardHeight })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [cardWidth, cardHeight]);
+
+  useEffect(() => {
+    if (!cardSizeMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (cardSizeMenuRef.current && !cardSizeMenuRef.current.contains(e.target as Node)) {
+        setCardSizeMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [cardSizeMenuOpen]);
 
   // Clock & Notifications
   const [nowFormatted, setNowFormatted] = useState<string>(getNowFormatted());
@@ -585,6 +673,48 @@ export default function App() {
     });
   };
 
+  const handleSetExtraWatched = (animeId: string, extraIdx: number, nextWatched: number) => {
+    mutateAnime(animeId, (it) => {
+      const exList = [...(it.extraEpisodes || [])];
+      const ex = exList[extraIdx];
+      if (!ex) return it;
+      const cnt = Math.max(1, Number(ex.count) || 1);
+      const clamped = Math.min(cnt, Math.max(0, nextWatched));
+      exList[extraIdx] = { ...ex, watched: clamped };
+      return { ...it, extraEpisodes: exList };
+    });
+  };
+
+  const handleUpdateExtraEpisodeDetail = (
+    animeId: string,
+    extraIdx: number,
+    subIdx: number,
+    updater: (prev: ExtraEpisodeDetail) => ExtraEpisodeDetail
+  ) => {
+    mutateAnime(animeId, (it) => {
+      const exList = [...(it.extraEpisodes || [])];
+      const ex = exList[extraIdx];
+      if (!ex) return it;
+      const cnt = Math.max(1, Number(ex.count) || 1);
+      const curDetails = { ...(ex.episodeDetails || {}) };
+      const existing = curDetails[subIdx];
+      const base: ExtraEpisodeDetail = existing || {
+        title: cnt === 1 && subIdx === 0 ? String(ex.title || '') : '',
+        intro: '',
+        links: [],
+        notes: [],
+      };
+      const updated = updater(base);
+      curDetails[subIdx] = updated;
+      exList[extraIdx] = {
+        ...ex,
+        ...(cnt === 1 && subIdx === 0 ? { title: updated.title } : {}),
+        episodeDetails: curDetails,
+      };
+      return { ...it, extraEpisodes: exList };
+    });
+  };
+
   // Series Source Mutations
   const handlePlusSourceKind = (srcId: string, kind: VolKind) => {
     const nextSources = seriesSources.map((s) => (s.id === srcId ? bumpSourceKindWatched(s, kind) : s));
@@ -704,41 +834,44 @@ export default function App() {
   return (
     <div className="h-screen w-screen overflow-hidden bg-[#f8f8f7] text-zinc-900 flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <div className="hidden lg:flex h-full">
-        <Sidebar
-          stats={stats}
-          currentFilter={currentFilter}
-          onSelectFilter={(f) => {
-            setCurrentFilter(f);
-            setSeriesFilter('all');
-          }}
-          entryKindFilter={entryKindFilter}
-          onSelectEntryKind={setEntryKindFilter}
-          seriesOnly={seriesOnly}
-          onToggleSeriesOnly={() => setSeriesOnly((v) => !v)}
-          onOpenShelf={() => {
-            setShelfInitialDetailId(null);
-            setShelfOpen(true);
-          }}
-          onOpenCalendar={() => setCalendarOpen(true)}
-          onOpenSourceManager={() =>
-            setSourceEditorState({ open: true, seriesScope: null, editSourceId: null })
-          }
-          onOpenLocalSettings={() => setLocalSettingsOpen(true)}
-          onExport={handleExport}
-          onImportFile={handleImportFile}
-          onUndo={handleUndo}
-          canUndo={undoStack.length > 0}
-          onResetDemo={() => setPendingResetDemo(true)}
-          onOpenWipeModal={() => setWipeOpen(true)}
-          onRefreshSync={() => {
-            setNowFormatted(getNowFormatted());
-            setTickVersion((v) => v + 1);
-            showToast('已刷新当前时间与播映排期');
-          }}
-          onToast={showToast}
-        />
-      </div>
+      {leftSidebarOpen && (
+        <div className="hidden lg:flex h-full">
+          <Sidebar
+            stats={stats}
+            currentFilter={currentFilter}
+            onSelectFilter={(f) => {
+              setCurrentFilter(f);
+              setSeriesFilter('all');
+            }}
+            entryKindFilter={entryKindFilter}
+            onSelectEntryKind={setEntryKindFilter}
+            seriesOnly={seriesOnly}
+            onToggleSeriesOnly={() => setSeriesOnly((v) => !v)}
+            onOpenShelf={() => {
+              setShelfInitialDetailId(null);
+              setShelfOpen(true);
+            }}
+            onOpenCalendar={() => setCalendarOpen(true)}
+            onOpenSourceManager={() =>
+              setSourceEditorState({ open: true, seriesScope: null, editSourceId: null })
+            }
+            onOpenLocalSettings={() => setLocalSettingsOpen(true)}
+            onExport={handleExport}
+            onImportFile={handleImportFile}
+            onUndo={handleUndo}
+            canUndo={undoStack.length > 0}
+            onResetDemo={() => setPendingResetDemo(true)}
+            onOpenWipeModal={() => setWipeOpen(true)}
+            onRefreshSync={() => {
+              setNowFormatted(getNowFormatted());
+              setTickVersion((v) => v + 1);
+              showToast('已刷新当前时间与播映排期');
+            }}
+            onCollapseSidebar={() => setLeftSidebarOpen(false)}
+            onToast={showToast}
+          />
+        </div>
+      )}
 
       {/* Mobile Sidebar Drawer */}
       {mobileSidebarOpen && (
@@ -789,7 +922,7 @@ export default function App() {
                 setTickVersion((v) => v + 1);
                 showToast('已刷新当前时间与播映排期');
               }}
-              onCloseSidebarMobile={() => setMobileSidebarOpen(false)}
+              onCollapseSidebar={() => setMobileSidebarOpen(false)}
               onToast={showToast}
             />
           </div>
@@ -810,6 +943,18 @@ export default function App() {
             >
               <Menu className="w-4 h-4" />
             </button>
+
+            {!leftSidebarOpen && (
+              <button
+                type="button"
+                onClick={() => setLeftSidebarOpen(true)}
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg text-zinc-700 hover:border-indigo-300 hover:bg-indigo-50/60 transition-colors whitespace-nowrap shrink-0"
+                title="展开左侧分类栏"
+              >
+                <PanelLeftOpen className="w-3.5 h-3.5 text-indigo-600" />
+                <span>分类栏</span>
+              </button>
+            )}
 
             {/* Search Input matching top-left "搜索字体" */}
             <div className="relative flex-1 min-w-[200px] lg:max-w-[290px]">
@@ -850,6 +995,8 @@ export default function App() {
                       onClick={() => {
                         setSelectedId(it.id);
                         setInspectorTab('overview');
+                        setRightInspectorOpen(true);
+                        setMobileInspectorOpen(true);
                       }}
                       className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-zinc-200 hover:border-rose-400 text-zinc-800 transition-colors"
                     >
@@ -874,10 +1021,21 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setFormPreset({ mode: 'create' })}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-zinc-900 text-white rounded-lg hover:bg-zinc-800 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-zinc-900 text-white rounded-lg hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 text-emerald-400" /> 新增番剧 / 外传
               </button>
+              {!rightInspectorOpen && (
+                <button
+                  type="button"
+                  onClick={() => setRightInspectorOpen(true)}
+                  className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-white border border-zinc-200 rounded-lg text-zinc-700 hover:border-sky-300 hover:bg-sky-50/60 transition-colors whitespace-nowrap shrink-0"
+                  title="展开右侧详细信息"
+                >
+                  <PanelRightOpen className="w-3.5 h-3.5 text-sky-600" />
+                  <span>详情</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -954,9 +1112,9 @@ export default function App() {
               )}
             </div>
 
-            {/* Right Controls: Vertical/Horizontal Showcase + Aa Slider matching screenshot */}
+            {/* Right Controls: Vertical/Horizontal Showcase + Aa Slider + Custom Card Width/Height */}
             {viewMode === 'grid' && (
-              <div className="flex items-center gap-3 text-zinc-600">
+              <div className="flex items-center gap-3 text-zinc-600 flex-wrap">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -978,6 +1136,157 @@ export default function App() {
                     className="w-20 accent-zinc-900"
                   />
                   <span className="font-mono-num text-[11px] text-zinc-400 w-8">{cardScale}px</span>
+                </div>
+
+                {/* Custom Card Width & Height Popover */}
+                <div className="relative" ref={cardSizeMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setCardSizeMenuOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap ${
+                      cardSizeMenuOpen || cardWidth !== DEFAULT_CARD_WIDTH || cardHeight !== DEFAULT_CARD_HEIGHT
+                        ? 'bg-indigo-50/70 border-indigo-300 text-indigo-800 font-medium'
+                        : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-300'
+                    }`}
+                    title="自定义卡片宽度与高度"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>卡片宽高</span>
+                    <span className="font-mono-num text-[11px] text-zinc-500">
+                      {cardWidth}×{cardHeight}
+                    </span>
+                  </button>
+
+                  {cardSizeMenuOpen && (
+                    <div className="absolute right-0 top-full mt-2 z-40 w-[290px] bg-white border border-zinc-200 rounded-xl shadow-lg p-3.5 space-y-3 text-xs">
+                      <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
+                        <span className="font-semibold text-zinc-900">自定义卡片尺寸</span>
+                        {(cardWidth !== DEFAULT_CARD_WIDTH || cardHeight !== DEFAULT_CARD_HEIGHT) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCardWidth(DEFAULT_CARD_WIDTH);
+                              setCardHeight(DEFAULT_CARD_HEIGHT);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:text-indigo-800"
+                          >
+                            <RotateCcw className="w-3 h-3" /> 恢复默认
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Width Slider + Exact Numeric Input */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-zinc-700 font-medium">
+                            <MoveHorizontal className="w-3.5 h-3.5 text-sky-600" />
+                            宽度
+                          </span>
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={180}
+                              max={640}
+                              step={10}
+                              value={cardWidth}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                if (Number.isFinite(val)) setCardWidth(val);
+                              }}
+                              onBlur={() =>
+                                setCardWidth((w) => Math.max(180, Math.min(640, Math.round(w || DEFAULT_CARD_WIDTH))))
+                              }
+                              className="w-16 px-1.5 py-0.5 text-right font-mono-num bg-zinc-50 border border-zinc-200 rounded text-zinc-800 focus:outline-none focus:border-sky-400"
+                            />
+                            <span className="text-[11px] text-zinc-400">px</span>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={180}
+                          max={560}
+                          step={10}
+                          value={Math.min(560, Math.max(180, cardWidth))}
+                          onChange={(e) => setCardWidth(Number(e.target.value))}
+                          className="w-full accent-sky-600"
+                        />
+                      </div>
+
+                      {/* Height Slider + Exact Numeric Input */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-zinc-700 font-medium">
+                            <MoveVertical className="w-3.5 h-3.5 text-emerald-600" />
+                            高度
+                          </span>
+                          <div className="inline-flex items-center gap-1">
+                            <input
+                              type="number"
+                              min={200}
+                              max={640}
+                              step={10}
+                              value={cardHeight}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                if (Number.isFinite(val)) setCardHeight(val);
+                              }}
+                              onBlur={() =>
+                                setCardHeight((h) => Math.max(200, Math.min(640, Math.round(h || DEFAULT_CARD_HEIGHT))))
+                              }
+                              className="w-16 px-1.5 py-0.5 text-right font-mono-num bg-zinc-50 border border-zinc-200 rounded text-zinc-800 focus:outline-none focus:border-emerald-400"
+                            />
+                            <span className="text-[11px] text-zinc-400">px</span>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={200}
+                          max={560}
+                          step={10}
+                          value={Math.min(560, Math.max(200, cardHeight))}
+                          onChange={(e) => setCardHeight(Number(e.target.value))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </div>
+
+                      {/* Quick Presets */}
+                      <div className="pt-1.5 border-t border-zinc-100">
+                        <div className="text-[11px] text-zinc-400 mb-1.5">快速比例预设</div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {(
+                            [
+                              { label: '紧凑', w: 210, h: 230 },
+                              { label: '标准', w: 270, h: 310 },
+                              { label: '宽幅', w: 360, h: 290 },
+                              { label: '竖长', w: 240, h: 400 },
+                            ] as const
+                          ).map((preset) => {
+                            const active = cardWidth === preset.w && cardHeight === preset.h;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => {
+                                  setCardWidth(preset.w);
+                                  setCardHeight(preset.h);
+                                }}
+                                className={`px-2 py-1 rounded-md border text-[11px] flex items-center justify-between transition-colors ${
+                                  active
+                                    ? 'bg-zinc-900 text-white border-zinc-900'
+                                    : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                                }`}
+                              >
+                                <span>{preset.label}</span>
+                                <span className={`font-mono-num ${active ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                                  {preset.w}×{preset.h}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -1003,6 +1312,12 @@ export default function App() {
               selectedId={selectedItem?.id || ''}
               onSelect={(id) => {
                 setSelectedId(id);
+                setRightInspectorOpen(true);
+                setMobileInspectorOpen(true);
+              }}
+              onOpenDetail={(id) => {
+                setSelectedId(id);
+                setRightInspectorOpen(true);
                 setMobileInspectorOpen(true);
               }}
               onEdit={(item) => setFormPreset({ mode: 'edit', item })}
@@ -1010,6 +1325,8 @@ export default function App() {
               onPlusLit={handlePlusLit}
               verticalShowcase={verticalShowcase}
               cardScale={cardScale}
+              cardWidth={cardWidth}
+              cardHeight={cardHeight}
             />
           ) : (
             <TableViews
@@ -1023,7 +1340,10 @@ export default function App() {
               openerCfg={openerCfg}
               onSelect={(id, openEpTab) => {
                 setSelectedId(id);
-                if (openEpTab) setInspectorTab('episodes');
+                if (openEpTab) {
+                  setInspectorTab('episodes');
+                }
+                setRightInspectorOpen(true);
                 setMobileInspectorOpen(true);
               }}
               onEdit={(item) => setFormPreset({ mode: 'edit', item })}
@@ -1050,7 +1370,6 @@ export default function App() {
               onCatchUpPart={handleCatchUpPart}
               onPlusTrackType={handlePlusTrackType}
               onFinishTrackType={handleFinishTrackType}
-              onToggleExtra={handleToggleExtra}
               onPlusLit={handlePlusLit}
               onFinishLit={handleFinishLit}
               onOpenSeriesSourceModal={(sName) =>
@@ -1063,47 +1382,52 @@ export default function App() {
       </main>
 
       {/* Desktop Right Inspector Column */}
-      <div className="hidden lg:flex h-full">
-        <InspectorPanel
-          item={selectedItem}
-          seriesSources={seriesSources}
-          activeTab={selectedItem?.isMediaOnly && inspectorTab === 'episodes' ? 'overview' : inspectorTab}
-          onTabChange={setInspectorTab}
-          localOpenMode={localOpenMode}
-          openerCfg={openerCfg}
-          onEdit={(item) => setFormPreset({ mode: 'edit', item })}
-          onDelete={(item) => setPendingDeleteItem(item)}
-          onAddSubSpinoff={(item) =>
-            setFormPreset({
-              mode: 'create',
-              presetSeriesName: item.seriesName || item.title,
-              presetParentAnimeId: item.id,
-              presetEntryKind: item.entryKind === 'spinoff' ? 'sub_spinoff' : 'spinoff',
-            })
-          }
-          onAddPart={(sName) =>
-            setFormPreset({
-              mode: 'create',
-              presetSeriesName: sName,
-              presetEntryKind: 'main',
-            })
-          }
-          onSelectAnime={(id) => setSelectedId(id)}
-          onPlusMain={handlePlusMain}
-          onCatchUpMain={handleCatchUpMain}
-          onPlusPart={handlePlusPart}
-          onCatchUpPart={handleCatchUpPart}
-          onPlusTrackType={handlePlusTrackType}
-          onFinishTrackType={handleFinishTrackType}
-          onToggleExtra={handleToggleExtra}
-          onPlusLit={handlePlusLit}
-          onFinishLit={handleFinishLit}
-          onSetWatchedEp={handleSetWatchedEp}
-          onUpdateEpisodeInfo={handleUpdateEpisodeInfo}
-          onJumpSource={handleJumpSource}
-          onToast={showToast}
-        />
-      </div>
+      {rightInspectorOpen && (
+        <div className="hidden lg:flex h-full">
+          <InspectorPanel
+            item={selectedItem}
+            seriesSources={seriesSources}
+            activeTab={selectedItem?.isMediaOnly && inspectorTab === 'episodes' ? 'overview' : inspectorTab}
+            onTabChange={setInspectorTab}
+            localOpenMode={localOpenMode}
+            openerCfg={openerCfg}
+            onEdit={(item) => setFormPreset({ mode: 'edit', item })}
+            onDelete={(item) => setPendingDeleteItem(item)}
+            onAddSubSpinoff={(item) =>
+              setFormPreset({
+                mode: 'create',
+                presetSeriesName: item.seriesName || item.title,
+                presetParentAnimeId: item.id,
+                presetEntryKind: item.entryKind === 'spinoff' ? 'sub_spinoff' : 'spinoff',
+              })
+            }
+            onAddPart={(sName) =>
+              setFormPreset({
+                mode: 'create',
+                presetSeriesName: sName,
+                presetEntryKind: 'main',
+              })
+            }
+            onSelectAnime={(id) => setSelectedId(id)}
+            onPlusMain={handlePlusMain}
+            onCatchUpMain={handleCatchUpMain}
+            onPlusPart={handlePlusPart}
+            onCatchUpPart={handleCatchUpPart}
+            onPlusTrackType={handlePlusTrackType}
+            onFinishTrackType={handleFinishTrackType}
+            onToggleExtra={handleToggleExtra}
+            onPlusLit={handlePlusLit}
+            onFinishLit={handleFinishLit}
+            onSetWatchedEp={handleSetWatchedEp}
+            onUpdateEpisodeInfo={handleUpdateEpisodeInfo}
+            onSetExtraWatched={handleSetExtraWatched}
+            onUpdateExtraEpisodeDetail={handleUpdateExtraEpisodeDetail}
+            onJumpSource={handleJumpSource}
+            onCollapse={() => setRightInspectorOpen(false)}
+            onToast={showToast}
+          />
+        </div>
+      )}
 
       {/* Mobile Inspector Slide-Over */}
       {mobileInspectorOpen && selectedItem && (
@@ -1148,8 +1472,10 @@ export default function App() {
               onFinishLit={handleFinishLit}
               onSetWatchedEp={handleSetWatchedEp}
               onUpdateEpisodeInfo={handleUpdateEpisodeInfo}
+              onSetExtraWatched={handleSetExtraWatched}
+              onUpdateExtraEpisodeDetail={handleUpdateExtraEpisodeDetail}
               onJumpSource={handleJumpSource}
-              onCloseMobile={() => setMobileInspectorOpen(false)}
+              onCollapse={() => setMobileInspectorOpen(false)}
               onToast={showToast}
             />
           </div>

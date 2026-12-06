@@ -8,22 +8,28 @@ interface GridCardViewProps {
   items: EnrichedAnime[];
   selectedId: string;
   onSelect: (id: string) => void;
+  onOpenDetail?: (id: string) => void;
   onEdit: (item: EnrichedAnime) => void;
   onPlusMain: (id: string) => void;
   onPlusLit: (id: string, litKey: 'primary' | 'manga') => void;
   verticalShowcase: boolean;
   cardScale: number;
+  cardWidth: number;
+  cardHeight: number;
 }
 
 export const GridCardView: React.FC<GridCardViewProps> = ({
   items,
   selectedId,
   onSelect,
+  onOpenDetail,
   onEdit,
   onPlusMain,
   onPlusLit,
   verticalShowcase,
   cardScale,
+  cardWidth,
+  cardHeight,
 }) => {
   const statusStyle = (
     item: EnrichedAnime
@@ -101,9 +107,17 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
   };
 
   const titleFontSize = Math.round(18 + (cardScale - 24) * 0.25);
+  const safeWidth = Math.max(180, Math.min(640, cardWidth));
+  const safeHeight = Math.max(200, Math.min(640, cardHeight));
+  const isCompact = safeHeight < 265;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+    <div
+      className="grid gap-4"
+      style={{
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(${safeWidth}px, 100%), 1fr))`,
+      }}
+    >
       {items.map((item) => {
         const isSelected = item.id === selectedId;
         const st = statusStyle(item);
@@ -123,14 +137,17 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
           <article
             key={item.id}
             onClick={() => onSelect(item.id)}
-            className={`group bg-white rounded-xl border transition-all cursor-pointer flex flex-col justify-between p-5 ${
+            style={{ height: `${safeHeight}px` }}
+            className={`group bg-white rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-w-0 overflow-hidden ${
+              isCompact ? 'p-4' : 'p-5'
+            } ${
               isSelected
                 ? 'border-zinc-900 shadow-sm'
                 : 'border-zinc-200/90 hover:border-zinc-400'
             }`}
           >
             {/* Top header: Title + Clean Unboxed Metadata */}
-            <div>
+            <div className="shrink-0">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="text-[15px] font-semibold text-zinc-900 leading-snug line-clamp-1">
                   {item.title}
@@ -151,7 +168,19 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
                   <span>{item.seriesName || '独立作品'}</span>
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>{entryKindLabel(item.entryKind)}</span>
+                <span
+                  className={
+                    item.entryKind === 'main'
+                      ? 'text-indigo-700 font-medium'
+                      : item.entryKind === 'spinoff'
+                      ? 'text-violet-700 font-medium'
+                      : item.entryKind === 'sub_spinoff'
+                      ? 'text-amber-700 font-medium'
+                      : 'text-sky-700 font-medium'
+                  }
+                >
+                  {entryKindLabel(item.entryKind)}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span className={`inline-flex items-center gap-1 ${st.tone}`}>
                   <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${st.dot}`} />
@@ -167,11 +196,15 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
             </div>
 
             {/* Centerpiece Editorial Showcase */}
-            <div className="my-4 py-3 border-y border-zinc-100 min-h-[156px] flex flex-col justify-between">
+            <div
+              className={`border-y border-zinc-100 flex-1 min-h-0 flex flex-col justify-between ${
+                isCompact ? 'my-2.5 py-2' : 'my-3.5 py-3'
+              }`}
+            >
               {verticalShowcase ? (
-                <div className="flex items-start justify-between gap-4 h-[132px]">
+                <div className="flex-1 min-h-0 flex items-start justify-between gap-4">
                   <div
-                    className="writing-vertical-rl font-editorial text-zinc-900 leading-relaxed tracking-wider overflow-hidden max-h-[128px] select-text"
+                    className="writing-vertical-rl font-editorial text-zinc-900 leading-relaxed tracking-wider overflow-hidden max-h-full select-text"
                     style={{ fontSize: `${titleFontSize}px` }}
                   >
                     {item.title}
@@ -204,7 +237,7 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col justify-between h-full gap-3">
+                <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
                   <div
                     className="font-editorial font-semibold text-zinc-900 leading-snug line-clamp-2"
                     style={{ fontSize: `${Math.max(16, titleFontSize - 2)}px` }}
@@ -232,7 +265,7 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
               )}
 
               {/* Minimal Hairline Progress Indicator */}
-              <div className="w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden relative mt-2">
+              <div className="shrink-0 w-full h-1.5 bg-zinc-100 rounded-full overflow-hidden relative mt-2">
                 {!item.isMediaOnly && (
                   <div
                     className={`absolute inset-y-0 left-0 ${st.airedBar} transition-all duration-200`}
@@ -247,7 +280,7 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
             </div>
 
             {/* Bottom Footer */}
-            <div className="flex items-center justify-between gap-2 text-xs">
+            <div className="shrink-0 flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 text-zinc-500 font-mono-num">
                 <span>{item.progressTracks.length} 条进度</span>
                 {canPlus && (
@@ -271,7 +304,8 @@ export const GridCardView: React.FC<GridCardViewProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    onSelect(item.id);
+                    if (onOpenDetail) onOpenDetail(item.id);
+                    else onSelect(item.id);
                   }}
                   className={`inline-flex items-center gap-1 font-medium transition-colors ${
                     isSelected ? 'text-rose-600' : 'text-zinc-500 hover:text-zinc-900'

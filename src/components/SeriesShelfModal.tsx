@@ -18,7 +18,8 @@ import {
 import type { AnimeItem, OpenerConfig, SeriesSource, VolKind } from '../types';
 import { normalizeLinkList } from '../utils/links';
 import {
-  getSeriesSwatch,
+  assignSeriesThemes,
+  getSeriesTheme,
   normalizeVolumes,
   parseSeriesLevels,
   readKindCount,
@@ -113,6 +114,11 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
     return Array.from(map.values());
   }, [filteredSources]);
 
+  const seriesThemeMap = useMemo(
+    () => assignSeriesThemes(seriesSources.map((s) => parseSeriesLevels(s.seriesName).parent)),
+    [seriesSources]
+  );
+
   if (!open) return null;
 
   const toggleCompare = (key: string) => {
@@ -177,13 +183,15 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white border border-zinc-200 rounded-2xl w-full max-w-6xl h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+        className="bg-white/95 backdrop-blur-xl border border-zinc-200/90 rounded-2xl w-full max-w-6xl h-[88vh] flex flex-col shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between flex-wrap gap-3">
+        <div className="px-6 py-4 border-b border-zinc-200/80 bg-white/80 backdrop-blur-md flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-3">
-            <BookMarked className="w-5 h-5 text-zinc-900" />
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+              <BookMarked className="w-4.5 h-4.5 text-amber-600" />
+            </div>
             <div>
               <h3 className="font-editorial text-lg font-bold text-zinc-900">系列原作书架</h3>
               <p className="text-xs text-zinc-500">
@@ -247,8 +255,21 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
           </div>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5 bg-[#fafaf9]">
+        {/* Body with subtle ambient gradient canvas so frosted-glass series panels visibly diffuse soft tones */}
+        <div className="relative flex-1 min-h-0 overflow-hidden bg-gradient-to-br from-indigo-100/40 via-stone-50 to-amber-100/35">
+          <div
+            className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-indigo-200/35 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute top-1/3 -right-16 w-96 h-96 rounded-full bg-rose-200/30 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -bottom-24 left-1/3 w-80 h-80 rounded-full bg-teal-200/30 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative h-full overflow-y-auto p-6 space-y-5">
           {parentGroups.length === 0 ? (
             <div className="text-center py-16 text-xs text-zinc-400 space-y-2">
               <p>书架为空，点击右上角「管理 / 新增原作」添加小说、漫画或游戏原作。</p>
@@ -257,36 +278,59 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
             parentGroups.map((pg) => {
               const isCollapsed = collapsedParents.has(pg.parent);
               const allInParent = Array.from(pg.children.values()).flat();
-              const swatch = getSeriesSwatch(pg.parent);
+              const theme = seriesThemeMap.get(pg.parent) || getSeriesTheme(pg.parent);
               const parentCmpKey = pg.parent;
               const isParentCmp = compareKeys.includes(parentCmpKey);
 
               return (
-                <section key={pg.parent} className="bg-white border border-zinc-200 rounded-xl overflow-hidden">
-                  <div className="px-4 py-3 bg-zinc-50/80 border-b border-zinc-200 flex items-center justify-between flex-wrap gap-2">
+                <section
+                  key={pg.parent}
+                  style={{
+                    background: theme.sectionBg,
+                    borderColor: theme.sectionBorder,
+                    boxShadow:
+                      'inset 0 1px 0 rgba(255,255,255,0.85), 0 8px 24px -10px rgba(15,23,42,0.1)',
+                  }}
+                  className="rounded-2xl border-[1.5px] backdrop-blur-md overflow-hidden transition-all"
+                >
+                  <div
+                    style={{
+                      backgroundColor: theme.headerBg,
+                      borderColor: theme.sectionBorder,
+                    }}
+                    className="px-4 py-3 border-b backdrop-blur-md flex items-center justify-between flex-wrap gap-2"
+                  >
                     <button
                       type="button"
                       onClick={() => toggleParentCollapse(pg.parent)}
-                      className="flex items-center gap-2 text-left"
+                      className="flex items-center gap-2.5 text-left"
                     >
                       {isCollapsed ? (
-                        <ChevronRight className="w-4 h-4 text-zinc-500" />
+                        <ChevronRight className="w-4 h-4 text-zinc-600" />
                       ) : (
-                        <ChevronDown className="w-4 h-4 text-zinc-500" />
+                        <ChevronDown className="w-4 h-4 text-zinc-600" />
                       )}
-                      <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ backgroundColor: swatch }} />
+                      <span
+                        className="w-1.5 h-4 rounded-full shrink-0"
+                        style={{ backgroundColor: theme.accent }}
+                      />
                       <h4 className="font-semibold text-sm text-zinc-900">{pg.parent}</h4>
-                      <span className="text-xs font-mono-num text-zinc-400">({allInParent.length} 部)</span>
+                      <span
+                        style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
+                        className="text-[11px] font-mono-num font-medium px-2 py-0.5 rounded-md"
+                      >
+                        {allInParent.length} 部原作
+                      </span>
                     </button>
 
                     <div className="flex items-center gap-2 text-xs">
                       <button
                         type="button"
                         onClick={() => toggleCompare(parentCmpKey)}
-                        className={`px-2 py-1 rounded-md border ${
+                        className={`px-2.5 py-1 rounded-md border backdrop-blur-xs transition-colors ${
                           isParentCmp
-                            ? 'bg-red-50 border-red-200 text-red-700 font-medium'
-                            : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                            ? 'bg-red-50/90 border-red-300 text-red-700 font-medium'
+                            : 'bg-white/75 border-white/80 text-zinc-700 hover:bg-white'
                         }`}
                       >
                         {isParentCmp ? '✓ 对比中' : '+ 对比整系'}
@@ -297,14 +341,14 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
                           onFilterBoardBySeries(pg.parent);
                           onClose();
                         }}
-                        className="px-2.5 py-1 bg-white border border-zinc-200 rounded-md text-zinc-700 hover:bg-zinc-100"
+                        className="px-2.5 py-1 bg-white/75 hover:bg-white border border-white/80 backdrop-blur-xs rounded-md text-zinc-700 transition-colors"
                       >
                         看板筛选此系
                       </button>
                       <button
                         type="button"
                         onClick={() => onOpenEditor(pg.parent, null)}
-                        className="px-2.5 py-1 bg-white border border-zinc-200 rounded-md text-zinc-700 hover:bg-zinc-100"
+                        className="px-2.5 py-1 bg-white/75 hover:bg-white border border-white/80 backdrop-blur-xs rounded-md text-zinc-700 transition-colors"
                       >
                         编辑本系
                       </button>
@@ -320,15 +364,22 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
                         return (
                           <div key={childKey} className="space-y-2.5">
                             {childKey !== '__root__' && (
-                              <div className="flex items-center justify-between border-b border-zinc-100 pb-1.5">
-                                <span className="text-xs font-semibold text-zinc-700">
+                              <div
+                                style={{ borderColor: theme.cardBorder }}
+                                className="flex items-center justify-between border-b pb-1.5"
+                              >
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full"
+                                    style={{ backgroundColor: theme.accent }}
+                                  />
                                   子系列：{childKey}（{srcs.length}）
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => toggleCompare(childFull)}
                                   className={`text-[11px] px-2 py-0.5 rounded ${
-                                    isChildCmp ? 'text-red-600 font-semibold' : 'text-zinc-500 hover:text-zinc-900'
+                                    isChildCmp ? 'text-red-600 font-semibold' : 'text-zinc-600 hover:text-zinc-900'
                                   }`}
                                 >
                                   {isChildCmp ? '✓ 已选对比' : '+ 对比子系'}
@@ -351,18 +402,29 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
                                   <div
                                     key={src.id}
                                     onClick={() => setDetailSourceId(src.id)}
-                                    className="bg-white border border-zinc-200 hover:border-zinc-400 rounded-xl p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all"
+                                    style={{
+                                      backgroundColor: theme.cardBg,
+                                      borderColor: theme.cardBorder,
+                                      boxShadow:
+                                        'inset 0 1px 0 rgba(255,255,255,0.9), 0 2px 10px -4px rgba(15,23,42,0.06)',
+                                    }}
+                                    className="border backdrop-blur-sm rounded-xl p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5"
                                   >
                                     <div className="space-y-1.5">
                                       <div className="flex items-start justify-between gap-2">
                                         <div className="font-semibold text-sm text-zinc-900 leading-snug">
                                           {src.title}
                                         </div>
-                                        <span className="text-[11px] text-zinc-500 shrink-0">{src.status}</span>
+                                        <span
+                                          style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
+                                          className="text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0"
+                                        >
+                                          {src.status}
+                                        </span>
                                       </div>
 
-                                      <div className="text-[11px] text-zinc-500 flex items-center flex-wrap gap-1.5">
-                                        <span>{src.type}</span>
+                                      <div className="text-[11px] text-zinc-600 flex items-center flex-wrap gap-1.5">
+                                        <span className="font-medium text-zinc-700">{src.type}</span>
                                         <span aria-hidden="true">·</span>
                                         <span className="font-mono-num">
                                           {verb} {w}/{tot}
@@ -395,8 +457,11 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
                                     </div>
 
                                     <div className="space-y-2">
-                                      <div className="w-full h-1 bg-zinc-100 rounded-full overflow-hidden">
-                                        <div className="h-full bg-zinc-900" style={{ width: `${pct}%` }} />
+                                      <div className="w-full h-1.5 bg-zinc-900/5 rounded-full overflow-hidden">
+                                        <div
+                                          className="h-full rounded-full transition-all"
+                                          style={{ width: `${pct}%`, backgroundColor: theme.barBg }}
+                                        />
                                       </div>
 
                                       <div
@@ -407,14 +472,14 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
                                           <button
                                             type="button"
                                             onClick={() => onPlusSourceKind(src.id, '正卷')}
-                                            className="px-2 py-0.5 text-[11px] font-mono-num bg-zinc-100 hover:bg-zinc-900 hover:text-white rounded text-zinc-800"
+                                            className="px-2 py-0.5 text-[11px] font-mono-num bg-white/90 border border-zinc-200/80 hover:bg-zinc-900 hover:text-white hover:border-zinc-900 rounded text-zinc-800 transition-colors"
                                           >
                                             +1正卷
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => setDetailSourceId(src.id)}
-                                            className="px-2 py-0.5 text-[11px] text-zinc-600 hover:text-zinc-900"
+                                            className="px-2 py-0.5 text-[11px] text-zinc-600 hover:text-zinc-950 font-medium"
                                           >
                                             分卷详情
                                           </button>
@@ -449,7 +514,7 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
                                           <button
                                             type="button"
                                             onClick={() => onOpenEditor(null, src.id)}
-                                            className="p-1 text-zinc-400 hover:text-zinc-800"
+                                            className="p-1 text-zinc-400 hover:text-sky-600"
                                             title="编辑原作"
                                           >
                                             <Pencil className="w-3 h-3" />
@@ -470,6 +535,7 @@ export const SeriesShelfModal: React.FC<SeriesShelfModalProps> = ({
               );
             })
           )}
+          </div>
         </div>
 
         {/* Compare Sub-Modal */}

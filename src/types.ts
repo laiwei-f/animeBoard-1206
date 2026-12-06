@@ -48,6 +48,13 @@ export interface AdaptationItem {
   adaptedVolumes?: number[];
 }
 
+export interface ExtraEpisodeDetail {
+  title: string;
+  intro: string;
+  links: LinkItem[];
+  notes: string[];
+}
+
 export interface ExtraEpisode {
   type: string;
   epNo: string;
@@ -56,6 +63,7 @@ export interface ExtraEpisode {
   count: number;
   airedCount?: number | string;
   watched: number;
+  episodeDetails?: Record<number, ExtraEpisodeDetail>;
 }
 
 export interface NormalizedExtraEpisode {
@@ -68,6 +76,7 @@ export interface NormalizedExtraEpisode {
   airedCount: number;
   watched: number;
   isToday: boolean;
+  episodeDetails?: Record<number, ExtraEpisodeDetail>;
 }
 
 export interface SeasonPart {

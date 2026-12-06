@@ -7,6 +7,7 @@ import type {
   EntryKind,
   EpScheduleEntry,
   EpisodeInfo,
+  ExtraEpisodeDetail,
   LinkItem,
   MediaFormat,
   NormalizedExtraEpisode,
@@ -93,8 +94,58 @@ export function getEpisodeInfo(item: Partial<AnimeItem> | null | undefined, epNo
   return eps.find((e) => e.epNo === epNo) || null;
 }
 
+export function getExtraEpisodeSubLabel(
+  ex: Pick<NormalizedExtraEpisode, 'type' | 'epNo' | 'count'>,
+  subIdx: number
+): string {
+  if (ex.count <= 1) return ex.epNo || ex.type || 'SP';
+  const m = (ex.epNo || '').trim().match(/^(.*?)(\d+)\s*[~\-–到至]\s*\d+$/);
+  if (m) {
+    const prefix = m[1];
+    const startNum = parseInt(m[2], 10);
+    if (!Number.isNaN(startNum)) {
+      return `${prefix}${startNum + subIdx}`;
+    }
+  }
+  return `${ex.type || ex.epNo || 'SP'} ${subIdx + 1}`;
+}
+
+export function getExtraEpisodeDetail(
+  ex: Pick<NormalizedExtraEpisode, 'title' | 'episodeDetails' | 'count'>,
+  subIdx: number
+): ExtraEpisodeDetail {
+  const raw = ex.episodeDetails?.[subIdx];
+  if (raw) {
+    return {
+      title: String(raw.title ?? (ex.count === 1 && subIdx === 0 ? ex.title : '') ?? ''),
+      intro: String(raw.intro ?? ''),
+      links: normalizeLinkList(raw),
+      notes: Array.isArray(raw.notes) ? raw.notes.map((n) => String(n || '').trim()).filter(Boolean) : [],
+    };
+  }
+  return {
+    title: ex.count === 1 && subIdx === 0 ? String(ex.title ?? '') : '',
+    intro: '',
+    links: [],
+    notes: [],
+  };
+}
+
 export function hasAnyEpisodeInfo(item: Partial<AnimeItem> | null | undefined): boolean {
-  return normalizeEpisodes(item?.episodes).length > 0;
+  if (normalizeEpisodes(item?.episodes).length > 0) return true;
+  if (Array.isArray(item?.extraEpisodes)) {
+    return item.extraEpisodes.some((ex) => {
+      if (!ex?.episodeDetails) return false;
+      return Object.values(ex.episodeDetails).some(
+        (d) =>
+          Boolean(d?.title?.trim()) ||
+          Boolean(d?.intro?.trim()) ||
+          (Array.isArray(d?.links) && d.links.length > 0) ||
+          (Array.isArray(d?.notes) && d.notes.length > 0)
+      );
+    });
+  }
+  return false;
 }
 
 export function normalizeAdaptations(item: Partial<AnimeItem>, sourceMap: Map<string, SeriesSource>): AdaptationItem[] {
@@ -152,7 +203,34 @@ export function normalizeExtraEpisodes(item: Partial<AnimeItem>, now: Date): Nor
       } else {
         airedCount = count;
       }
-      return { idx, type, epNo, title, airDate, count, airedCount, watched, isToday: airDate === todayStr };
+      let episodeDetails: Record<number, ExtraEpisodeDetail> | undefined;
+      if (ex.episodeDetails && typeof ex.episodeDetails === 'object') {
+        const clean: Record<number, ExtraEpisodeDetail> = {};
+        Object.entries(ex.episodeDetails).forEach(([k, val]) => {
+          const idxNum = Number(k);
+          if (Number.isInteger(idxNum) && idxNum >= 0 && val && typeof val === 'object') {
+            clean[idxNum] = {
+              title: String(val.title ?? ''),
+              intro: String(val.intro ?? ''),
+              links: normalizeLinkList(val),
+              notes: Array.isArray(val.notes) ? val.notes.map((n) => String(n || '').trim()).filter(Boolean) : [],
+            };
+          }
+        });
+        if (Object.keys(clean).length > 0) episodeDetails = clean;
+      }
+      return {
+        idx,
+        type,
+        epNo,
+        title,
+        airDate,
+        count,
+        airedCount,
+        watched,
+        isToday: airDate === todayStr,
+        episodeDetails,
+      };
     })
     .filter((x) => x.count >= 1);
 }

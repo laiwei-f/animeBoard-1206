@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, BookMarked, ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import type { SeriesSource } from '../types';
 import { normalizeLinkList } from '../utils/links';
 import {
+  assignSeriesThemes,
+  getSeriesTheme,
   normalizeVolumes,
   parseSeriesLevels,
   readKindCount,
@@ -59,6 +61,11 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
       setExpandedIds(new Set(cloned.slice(0, 3).map((s) => s.id)));
     }
   }, [open, seriesSources, seriesScope, editSourceId]);
+
+  const seriesThemeMap = useMemo(
+    () => assignSeriesThemes(draft.map((s) => parseSeriesLevels(s.seriesName).parent)),
+    [draft]
+  );
 
   if (!open) return null;
 
@@ -154,20 +161,25 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white border border-zinc-200 rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+        className="bg-white/95 backdrop-blur-xl border border-zinc-200/90 rounded-2xl w-full max-w-4xl h-[90vh] flex flex-col shadow-2xl overflow-hidden"
       >
-        <div className="px-6 py-4 border-b border-zinc-200 flex items-center justify-between gap-3">
-          <div>
-            <h3 className="font-editorial text-lg font-bold text-zinc-900">
-              {editSourceId
-                ? '编辑原作条目'
-                : seriesScope
-                ? `管理系列原作 · ${seriesScope}`
-                : '系列原作书架管理'}
-            </h3>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              支持 `大系列/子系列` 二级归类，并可逐卷记录名称、发售日、阅读链接与已读勾选
-            </p>
+        <div className="px-6 py-4 border-b border-zinc-200/80 bg-white/80 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center shrink-0">
+              <BookMarked className="w-4.5 h-4.5 text-amber-600" />
+            </div>
+            <div>
+              <h3 className="font-editorial text-lg font-bold text-zinc-900">
+                {editSourceId
+                  ? '编辑原作条目'
+                  : seriesScope
+                  ? `管理系列原作 · ${seriesScope}`
+                  : '系列原作书架管理'}
+              </h3>
+              <p className="text-xs text-zinc-500 mt-0.5">
+                支持 `大系列/子系列` 二级归类，并可逐卷记录名称、发售日、阅读链接与已读勾选
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             {!editSourceId && (
@@ -211,7 +223,20 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
           ))}
         </datalist>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="relative flex-1 min-h-0 overflow-hidden bg-gradient-to-br from-indigo-100/40 via-stone-50 to-amber-100/35">
+          <div
+            className="pointer-events-none absolute -top-20 -left-16 w-72 h-72 rounded-full bg-indigo-200/35 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute top-1/3 -right-16 w-80 h-80 rounded-full bg-rose-200/30 blur-3xl"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute -bottom-20 left-1/3 w-72 h-72 rounded-full bg-teal-200/30 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative h-full overflow-y-auto p-6 space-y-4">
           {visibleIndices.length === 0 ? (
             <div className="text-center py-12 text-xs text-zinc-400 space-y-3">
               <p>当前范围内暂无原作记录。</p>
@@ -228,6 +253,8 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
               const src = draft[idx];
               const isOpen = expandedIds.has(src.id);
               const vols = normalizeVolumes(src.volumes);
+              const parentSeries = parseSeriesLevels(src.seriesName).parent;
+              const theme = seriesThemeMap.get(parentSeries) || getSeriesTheme(parentSeries);
               const kindSummary = VOL_KINDS.map((k) => {
                 const tot = readKindTotal(src, k);
                 if (!tot) return '';
@@ -237,25 +264,47 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
                 .join(' · ');
 
               return (
-                <div key={src.id} className="border border-zinc-200 rounded-xl overflow-hidden bg-white">
+                <div
+                  key={src.id}
+                  style={{
+                    background: theme.sectionBg,
+                    borderColor: theme.sectionBorder,
+                    boxShadow:
+                      'inset 0 1px 0 rgba(255,255,255,0.85), 0 8px 22px -10px rgba(15,23,42,0.1)',
+                  }}
+                  className="border-[1.5px] rounded-2xl overflow-hidden backdrop-blur-md transition-all"
+                >
                   <div
                     onClick={() => toggleExpand(src.id)}
-                    className="px-4 py-3 bg-zinc-50/80 border-b border-zinc-200/70 flex items-center justify-between gap-2 cursor-pointer"
+                    style={{
+                      backgroundColor: theme.headerBg,
+                      borderColor: theme.sectionBorder,
+                    }}
+                    className={`px-4 py-3 flex items-center justify-between gap-2 cursor-pointer backdrop-blur-md ${
+                      isOpen ? 'border-b' : ''
+                    }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       {isOpen ? (
-                        <ChevronDown className="w-4 h-4 text-zinc-500 shrink-0" />
+                        <ChevronDown className="w-4 h-4 text-zinc-600 shrink-0" />
                       ) : (
-                        <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
+                        <ChevronRight className="w-4 h-4 text-zinc-600 shrink-0" />
                       )}
+                      <span
+                        className="w-1.5 h-4 rounded-full shrink-0"
+                        style={{ backgroundColor: theme.accent }}
+                      />
                       <span className="text-xs font-semibold text-zinc-900 truncate">
                         {src.title || '（未命名原作）'}
                       </span>
-                      <span className="text-[11px] text-zinc-500 shrink-0">
+                      <span
+                        style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
+                        className="text-[11px] font-medium px-2 py-0.5 rounded-md shrink-0"
+                      >
                         {src.seriesName || '未分组'} · {src.type} · {src.status}
                       </span>
                       {kindSummary && (
-                        <span className="text-[11px] font-mono-num text-zinc-400 truncate hidden sm:inline">
+                        <span className="text-[11px] font-mono-num text-zinc-600 truncate hidden sm:inline">
                           ({kindSummary})
                         </span>
                       )}
@@ -268,7 +317,7 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
                             type="button"
                             onClick={() => moveSrc(idx, -1)}
                             disabled={idx === 0}
-                            className="p-1 text-zinc-400 hover:text-zinc-800 disabled:opacity-30"
+                            className="p-1 text-zinc-500 hover:text-zinc-900 hover:bg-white/60 rounded disabled:opacity-30"
                             title="上移"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -277,7 +326,7 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
                             type="button"
                             onClick={() => moveSrc(idx, 1)}
                             disabled={idx === draft.length - 1}
-                            className="p-1 text-zinc-400 hover:text-zinc-800 disabled:opacity-30"
+                            className="p-1 text-zinc-500 hover:text-zinc-900 hover:bg-white/60 rounded disabled:opacity-30"
                             title="下移"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -287,7 +336,7 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
                       <button
                         type="button"
                         onClick={() => removeSrc(idx)}
-                        className="p-1 text-zinc-400 hover:text-red-600"
+                        className="p-1 text-zinc-500 hover:text-red-600 hover:bg-white/60 rounded"
                         title="删除此原作"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -296,39 +345,39 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
                   </div>
 
                   {isOpen && (
-                    <div className="p-4 space-y-3 text-xs">
+                    <div className="p-4 space-y-3 text-xs bg-white/55 backdrop-blur-sm">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <label className="space-y-1">
-                          <span className="text-zinc-500">所属系列（支持 大系列/子系列）</span>
+                          <span className="text-zinc-600 font-medium">所属系列（支持 大系列/子系列）</span>
                           <input
                             type="text"
                             list="src-mgr-series-list"
                             value={src.seriesName}
                             onChange={(e) => updateSrc(idx, { seriesName: e.target.value })}
                             placeholder="如：魔法禁书目录/旧约"
-                            className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-md"
+                            className="w-full px-2.5 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md focus:outline-none focus:border-zinc-400"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-zinc-500">原作标题</span>
+                          <span className="text-zinc-600 font-medium">原作标题</span>
                           <input
                             type="text"
                             value={src.title}
                             onChange={(e) => updateSrc(idx, { title: e.target.value })}
                             placeholder="如：魔法禁书目录（旧约）"
-                            className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-md"
+                            className="w-full px-2.5 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md focus:outline-none focus:border-zinc-400"
                           />
                         </label>
                         <div className="grid grid-cols-3 gap-2">
                           <label className="space-y-1">
-                            <span className="text-zinc-500">载体</span>
+                            <span className="text-zinc-600 font-medium">载体</span>
                             <select
                               value={src.type}
                               onChange={(e) => {
                                 const info = SOURCE_TYPES.find((x) => x.value === e.target.value);
                                 updateSrc(idx, { type: e.target.value, unit: info ? info.unit : src.unit });
                               }}
-                              className="w-full px-2 py-1.5 border border-zinc-200 rounded-md"
+                              className="w-full px-2 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md focus:outline-none focus:border-zinc-400"
                             >
                               {SOURCE_TYPES.map((t) => (
                                 <option key={t.value} value={t.value}>
@@ -338,11 +387,11 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
                             </select>
                           </label>
                           <label className="space-y-1">
-                            <span className="text-zinc-500">状态</span>
+                            <span className="text-zinc-600 font-medium">状态</span>
                             <select
                               value={src.status}
                               onChange={(e) => updateSrc(idx, { status: e.target.value })}
-                              className="w-full px-2 py-1.5 border border-zinc-200 rounded-md"
+                              className="w-full px-2 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md focus:outline-none focus:border-zinc-400"
                             >
                               <option value="连载中">连载中</option>
                               <option value="已完结">已完结</option>
@@ -350,11 +399,11 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
                             </select>
                           </label>
                           <label className="space-y-1">
-                            <span className="text-zinc-500">单位</span>
+                            <span className="text-zinc-600 font-medium">单位</span>
                             <select
                               value={src.unit}
                               onChange={(e) => updateSrc(idx, { unit: e.target.value })}
-                              className="w-full px-2 py-1.5 border border-zinc-200 rounded-md"
+                              className="w-full px-2 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md focus:outline-none focus:border-zinc-400"
                             >
                               {SOURCE_UNITS.map((u) => (
                                 <option key={u} value={u}>
@@ -368,33 +417,33 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <label className="space-y-1">
-                          <span className="text-zinc-500">总{src.unit}数（正卷参考）</span>
+                          <span className="text-zinc-600 font-medium">总{src.unit}数（正卷参考）</span>
                           <input
                             type="number"
                             min={0}
                             value={src.total}
                             onChange={(e) => updateSrc(idx, { total: Math.max(0, Number(e.target.value) || 0) })}
-                            className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-md font-mono-num"
+                            className="w-full px-2.5 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md font-mono-num focus:outline-none focus:border-zinc-400"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-zinc-500">已读正卷（无分卷时生效）</span>
+                          <span className="text-zinc-600 font-medium">已读正卷（无分卷时生效）</span>
                           <input
                             type="number"
                             min={0}
                             value={src.watched}
                             onChange={(e) => updateSrc(idx, { watched: Math.max(0, Number(e.target.value) || 0) })}
-                            className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-md font-mono-num"
+                            className="w-full px-2.5 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md font-mono-num focus:outline-none focus:border-zinc-400"
                           />
                         </label>
                         <label className="col-span-2 space-y-1">
-                          <span className="text-zinc-500">简介 / 备注</span>
+                          <span className="text-zinc-600 font-medium">简介 / 备注</span>
                           <input
                             type="text"
                             value={src.note || ''}
                             onChange={(e) => updateSrc(idx, { note: e.target.value })}
                             placeholder="如：改编范围、版本说明…"
-                            className="w-full px-2.5 py-1.5 border border-zinc-200 rounded-md"
+                            className="w-full px-2.5 py-1.5 bg-white/90 border border-zinc-200/90 rounded-md focus:outline-none focus:border-zinc-400"
                           />
                         </label>
                       </div>
@@ -419,9 +468,10 @@ export const SeriesSourceEditorModal: React.FC<SeriesSourceEditorModalProps> = (
               );
             })
           )}
+          </div>
         </div>
 
-        <div className="px-6 py-3 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between">
+        <div className="px-6 py-3 border-t border-zinc-200/80 bg-white/85 backdrop-blur-md flex items-center justify-between shrink-0">
           <span className="text-xs text-zinc-500">当前共 {draft.length} 部系列原作</span>
           <div className="flex items-center gap-2">
             <button
